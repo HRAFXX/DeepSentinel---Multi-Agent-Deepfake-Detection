@@ -27,7 +27,7 @@ LLM Orchestrator (Claude Haiku)
 ### 1. Clone and install
 
 ```bash
-git clone <your-repo>
+git clone <https://github.com/HRAFXX/DeepSentinel---Multi-Agent-Deepfake-Detection>
 cd deepfake-mas
 pip install -r requirements.txt
 ```
