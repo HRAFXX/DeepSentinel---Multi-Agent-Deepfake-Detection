@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DeepSentinel — Multi-Agent Deepfake Detection</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500&display=swap"
+    rel="stylesheet">
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg: #0a0b0e;
+      --surface: #111318;
+      --surface2: #181c24;
+      --border: #1f2530;
+      --border2: #2a3040;
+      --text: #c8d0e0;
+      --muted: #5a6578;
+      --accent: #4af0b0;
+      --accent2: #1a6b4a;
+      --danger: #f05060;
+      --danger2: #6b1a22;
+      --mono: 'Space Mono', monospace;
+      --sans: 'DM Sans', sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* ── grid texture ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 40px 40px;
+      opacity: 0.25;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .page {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 860px;
+      padding: 0 24px 80px;
+    }
+
+    /* ── header ── */
+    header {
+      padding: 52px 0 40px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 48px;
+    }
+
+    .logo {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      font-family: var(--mono);
+      font-size: clamp(22px, 4vw, 34px);
+      font-weight: 700;
+      color: #eaf0ff;
+      line-height: 1.2;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      font-size: 15px;
+      color: var(--muted);
+      font-weight: 300;
+      letter-spacing: 0.01em;
+    }
+
+    /* ── upload zone ── */
+    .drop-zone {
+      border: 1.5px dashed var(--border2);
+      border-radius: 12px;
+      padding: 56px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+      background: var(--surface);
+      margin-bottom: 28px;
+    }
+
+    .drop-zone:hover,
+    .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(74, 240, 176, 0.03);
+    }
+
+    .drop-zone input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .drop-icon {
+      width: 48px;
+      height: 48px;
+      margin: 0 auto 18px;
+      display: grid;
+      place-items: center;
+      border: 1.5px solid var(--border2);
+      border-radius: 50%;
+      color: var(--muted);
+    }
+
+    .drop-icon svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    .drop-title {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: #8090aa;
+      margin-bottom: 8px;
+    }
+
+    .drop-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .drop-sub span {
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    .file-types {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 20px;
+    }
+
+    .type-pill {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      padding: 4px 10px;
+      border-radius: 4px;
+      border: 1px solid var(--border2);
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    /* ── file preview bar ── */
+    .file-preview {
+      display: none;
+      align-items: center;
+      gap: 14px;
+      background: var(--surface2);
+      border: 1px solid var(--border2);
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin-bottom: 20px;
+      font-size: 13px;
+    }
+
+    .file-preview.visible {
+      display: flex;
+    }
+
+    .file-badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      padding: 3px 8px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+
+    .badge-image {
+      background: rgba(74, 240, 176, 0.1);
+      color: var(--accent);
+      border: 1px solid var(--accent2);
+    }
+
+    .badge-audio {
+      background: rgba(120, 80, 240, 0.12);
+      color: #a090f0;
+      border: 1px solid #3a2a70;
+    }
+
+    .badge-video {
+      background: rgba(240, 160, 60, 0.1);
+      color: #f0a040;
+      border: 1px solid #6b4010;
+    }
+
+    .file-name {
+      flex: 1;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-size {
+      color: var(--muted);
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+
+    /* ── analyse button ── */
+    .btn-analyse {
+      width: 100%;
+      padding: 16px;
+      background: var(--accent);
+      color: #030e09;
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+      margin-bottom: 40px;
+    }
+
+    .btn-analyse:hover {
+      opacity: 0.88;
+    }
+
+    .btn-analyse:active {
+      transform: scale(0.99);
+    }
+
+    .btn-analyse:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    /* ── progress ── */
+    .progress-wrap {
+      display: none;
+      margin-bottom: 40px;
+    }
+
+    .progress-wrap.visible {
+      display: block;
+    }
+
+    .progress-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+
+    .progress-bar-track {
+      height: 2px;
+      background: var(--border2);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 2px;
+      width: 0%;
+      transition: width 0.4s ease;
+      animation: scan 2s linear infinite;
+    }
+
+    @keyframes scan {
+      0% {
+        width: 0%;
+        margin-left: 0;
+      }
+
+      50% {
+        width: 60%;
+      }
+
+      100% {
+        width: 0%;
+        margin-left: 100%;
+      }
+    }
+
+    .agent-log {
+      margin-top: 14px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .log-line {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .log-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--border2);
+      flex-shrink: 0;
+      transition: background 0.3s;
+    }
+
+    .log-dot.active {
+      background: var(--accent);
+      box-shadow: 0 0 6px var(--accent);
+    }
+
+    .log-dot.done {
+      background: #2a8060;
+    }
+
+    /* ── result panel ── */
+    #result {
+      display: none;
+    }
+
+    #result.visible {
+      display: block;
+    }
+
+    .verdict-banner {
+      border-radius: 10px;
+      padding: 28px 28px 24px;
+      margin-bottom: 28px;
+      border: 1.5px solid;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .verdict-banner::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      opacity: 0.05;
+      pointer-events: none;
+    }
+
+    .verdict-banner.real {
+      border-color: var(--accent2);
+      background: rgba(74, 240, 176, 0.04);
+    }
+
+    .verdict-banner.real::before {
+      background: var(--accent);
+    }
+
+    .verdict-banner.fake {
+      border-color: var(--danger2);
+      background: rgba(240, 80, 96, 0.04);
+    }
+
+    .verdict-banner.fake::before {
+      background: var(--danger);
+    }
+
+    .verdict-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 16px;
+    }
+
+    .verdict-label {
+      font-family: var(--mono);
+      font-size: clamp(28px, 6vw, 44px);
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
+
+    .verdict-banner.real .verdict-label {
+      color: var(--accent);
+    }
+
+    .verdict-banner.fake .verdict-label {
+      color: var(--danger);
+    }
+
+    .verdict-conf {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .conf-value {
+      font-family: var(--mono);
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .verdict-banner.real .conf-value {
+      color: var(--accent);
+    }
+
+    .verdict-banner.fake .conf-value {
+      color: var(--danger);
+    }
+
+    .conf-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-top: 4px;
+    }
+
+    .llm-report {
+      font-size: 14px;
+      line-height: 1.7;
+      color: #8898b0;
+      font-weight: 300;
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
+    }
+
+    /* ── agent breakdown ── */
+    .section-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+
+    .agents-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+
+    .agent-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px;
+    }
+
+    .agent-name {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .agent-score-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .agent-score-val {
+      font-family: var(--mono);
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .score-real {
+      color: var(--accent);
+    }
+
+    .score-fake {
+      color: var(--danger);
+    }
+
+    .agent-label-pill {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.1em;
+      padding: 2px 7px;
+      border-radius: 3px;
+      text-transform: uppercase;
+    }
+
+    .pill-real {
+      background: rgba(74, 240, 176, 0.1);
+      color: var(--accent);
+      border: 1px solid var(--accent2);
+    }
+
+    .pill-fake {
+      background: rgba(240, 80, 96, 0.1);
+      color: var(--danger);
+      border: 1px solid var(--danger2);
+    }
+
+    .score-bar-track {
+      height: 3px;
+      background: var(--border2);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .score-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.6s ease;
+    }
+
+    .fill-real {
+      background: var(--accent);
+    }
+
+    .fill-fake {
+      background: var(--danger);
+    }
+
+    /* ── findings list ── */
+    .findings-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .findings-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .findings-list {
+      padding: 6px 0;
+    }
+
+    .finding-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 10px 18px;
+      font-size: 13px;
+      color: #7a8898;
+      line-height: 1.5;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .finding-item:last-child {
+      border-bottom: none;
+    }
+
+    .finding-bullet {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+      margin-top: 7px;
+    }
+
+    /* ── reset button ── */
+    .btn-reset {
+      margin-top: 28px;
+      background: transparent;
+      border: 1px solid var(--border2);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 10px 20px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s;
+    }
+
+    .btn-reset:hover {
+      border-color: var(--text);
+      color: var(--text);
+    }
+
+    /* ── error state ── */
+    .error-box {
+      background: rgba(240, 80, 96, 0.06);
+      border: 1px solid var(--danger2);
+      border-radius: 8px;
+      padding: 18px;
+      font-size: 13px;
+      color: #f08090;
+      font-family: var(--mono);
+    }
+  </style>
+</head>
+
+<body>
+  <div class="page">
+
+    <header>
+      <div class="logo">▸ DeepSentinel v2.0 — Multi-Agent System by HRAFXX</div>
+      <h1>Deepfake Detection</h1>
+      <p class="subtitle">Three specialist agents · LLM orchestration · Image · Audio · Video</p>
+    </header>
+
+    <!-- Upload Zone -->
+    <div class="drop-zone" id="dropZone">
+      <input type="file" id="fileInput" accept="image/*,audio/*,video/*,.mp4,.avi,.mov,.mkv,.webm,.mp3,.wav,.ogg,.flac">
+      <div class="drop-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12" />
+        </svg>
+      </div>
+      <div class="drop-title">Drop a file here or click to browse</div>
+      <div class="drop-sub">Supported: <span>images</span>, <span>audio</span>, <span>video</span></div>
+      <div class="file-types">
+        <span class="type-pill">jpg/png/webp</span>
+        <span class="type-pill">mp3/wav/ogg</span>
+        <span class="type-pill">mp4/avi/mov</span>
+      </div>
+    </div>
+
+    <!-- File preview -->
+    <div class="file-preview" id="filePreview">
+      <span class="file-badge" id="fileBadge">img</span>
+      <span class="file-name" id="fileName">—</span>
+      <span class="file-size" id="fileSize">—</span>
+    </div>
+
+    <!-- Analyse button -->
+    <button class="btn-analyse" id="btnAnalyse" disabled>Run Detection</button>
+
+    <!-- Progress -->
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-label">Analysing · agents running</div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill"></div>
+      </div>
+      <div class="agent-log" id="agentLog"></div>
+    </div>
+
+    <!-- Result -->
+    <div id="result">
+      <div class="verdict-banner" id="verdictBanner">
+        <div class="verdict-top">
+          <div class="verdict-label" id="verdictLabel">—</div>
+          <div class="verdict-conf">
+            <div class="conf-value" id="confValue">—</div>
+            <div class="conf-label">confidence</div>
+          </div>
+        </div>
+        <div class="llm-report" id="llmReport"></div>
+      </div>
+
+      <div class="section-label">Agent breakdown</div>
+      <div class="agents-grid" id="agentsGrid"></div>
+
+      <div class="section-label">Forensic findings</div>
+      <div class="findings-panel">
+        <div class="findings-header">Evidence log</div>
+        <div class="findings-list" id="findingsList"></div>
+      </div>
+
+      <button class="btn-reset" id="btnReset">↩ Analyse another file</button>
+    </div>
+
+  </div>
+
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const dropZone = document.getElementById('dropZone');
+    const filePreview = document.getElementById('filePreview');
+    const fileBadge = document.getElementById('fileBadge');
+    const fileName = document.getElementById('fileName');
+    const fileSize = document.getElementById('fileSize');
+    const btnAnalyse = document.getElementById('btnAnalyse');
+    const progressWrap = document.getElementById('progressWrap');
+    const agentLog = document.getElementById('agentLog');
+    const result = document.getElementById('result');
+    const btnReset = document.getElementById('btnReset');
+
+    let selectedFile = null;
+
+    function getMediaType(filename) {
+      const ext = filename.split('.').pop().toLowerCase();
+      if (['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext)) return 'image';
+      if (['mp3', 'wav', 'ogg', 'flac', 'm4a'].includes(ext)) return 'audio';
+      if (['mp4', 'avi', 'mov', 'mkv', 'webm'].includes(ext)) return 'video';
+      return null;
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+    }
+
+    function setFile(file) {
+      selectedFile = file;
+      const type = getMediaType(file.name);
+      if (!type) { alert('Unsupported file type.'); return; }
+
+      fileName.textContent = file.name;
+      fileSize.textContent = formatBytes(file.size);
+      fileBadge.textContent = type.toUpperCase();
+      fileBadge.className = 'file-badge badge-' + type;
+      filePreview.classList.add('visible');
+      btnAnalyse.disabled = false;
+      result.classList.remove('visible');
+    }
+
+    fileInput.addEventListener('change', () => { if (fileInput.files[0]) setFile(fileInput.files[0]); });
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+    });
+
+    // ── agent log animation ──────────────────────────────────────────────────
+    function buildAgentLog(type) {
+      const steps = {
+        image: ['Routing to image agent', 'Running EfficientNet-B0', 'Scoring manipulation traces', 'Synthesising verdict'],
+        audio: ['Routing to audio agent', 'Extracting mel spectrogram', 'Analysing voice patterns', 'Synthesising verdict'],
+        video: ['Routing to video agent', 'Sampling frames', 'Temporal flow analysis', 'Synthesising verdict'],
+      };
+      const lines = steps[type] || steps.video;
+      agentLog.innerHTML = lines.map((l, i) =>
+        `<div class="log-line" id="log${i}">
+       <div class="log-dot" id="dot${i}"></div>
+       <span>${l}</span>
+     </div>`
+      ).join('');
+      let i = 0;
+      const interval = setInterval(() => {
+        if (i > 0) document.getElementById('dot' + (i - 1))?.classList.replace('active', 'done');
+        const dot = document.getElementById('dot' + i);
+        if (dot) dot.classList.add('active');
+        i++;
+        if (i >= lines.length) clearInterval(interval);
+      }, 900);
+    }
+
+    // ── analyse ──────────────────────────────────────────────────────────────
+    btnAnalyse.addEventListener('click', async () => {
+      if (!selectedFile) return;
+      const type = getMediaType(selectedFile.name);
+
+      btnAnalyse.disabled = true;
+      progressWrap.classList.add('visible');
+      result.classList.remove('visible');
+      buildAgentLog(type);
+
+      const fd = new FormData();
+      fd.append('file', selectedFile);
+
+      try {
+        const res = await fetch('/analyse', { method: 'POST', body: fd });
+        const data = await res.json();
+        progressWrap.classList.remove('visible');
+
+        if (data.error) {
+          result.innerHTML = `<div class="error-box">Error: ${data.error}</div>`;
+          result.classList.add('visible');
+          btnAnalyse.disabled = false;
+          return;
+        }
+        renderResult(data);
+      } catch (e) {
+        progressWrap.classList.remove('visible');
+        result.innerHTML = `<div class="error-box">Request failed: ${e.message}</div>`;
+        result.classList.add('visible');
+        btnAnalyse.disabled = false;
+      }
+    });
+
+    function renderResult(data) {
+      const isFake = data.verdict === 'FAKE';
+      const banner = document.getElementById('verdictBanner');
+      banner.className = 'verdict-banner ' + (isFake ? 'fake' : 'real');
+      document.getElementById('verdictLabel').textContent = data.verdict;
+      document.getElementById('confValue').textContent = data.confidence + '%';
+      const rawReport = data.llm_report || '';
+      const cleanReport = rawReport.replace(/#{1,6}\s*/g, '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1').replace(/---+/g, '').replace(/\n{3,}/g, '\n\n').trim();
+      document.getElementById('llmReport').textContent = cleanReport;
+
+      // agent cards
+      const grid = document.getElementById('agentsGrid');
+      grid.innerHTML = '';
+      for (const [agent, info] of Object.entries(data.agent_scores || {})) {
+        const pct = Math.round(info.fake_score * 100);
+        const isFakeA = info.label === 'FAKE';
+        const scoreClass = isFakeA ? 'score-fake' : 'score-real';
+        const pillClass = isFakeA ? 'pill-fake' : 'pill-real';
+        const fillClass = isFakeA ? 'fill-fake' : 'fill-real';
+        grid.innerHTML += `
+      <div class="agent-card">
+        <div class="agent-name">${agent} agent</div>
+        <div class="agent-score-row">
+          <span class="agent-score-val ${scoreClass}">${pct}%</span>
+          <span class="agent-label-pill ${pillClass}">${info.label}</span>
+        </div>
+        <div class="score-bar-track">
+          <div class="score-bar-fill ${fillClass}" style="width:${pct}%"></div>
+        </div>
+      </div>`;
+      }
+
+      // findings
+      const list = document.getElementById('findingsList');
+      list.innerHTML = (data.all_findings || []).map(f =>
+        `<div class="finding-item">
+       <div class="finding-bullet"></div>
+       <span>${f}</span>
+     </div>`
+      ).join('') || '<div class="finding-item"><div class="finding-bullet"></div><span>No findings recorded.</span></div>';
+
+      result.classList.add('visible');
+      result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    btnReset.addEventListener('click', () => {
+      selectedFile = null;
+      fileInput.value = '';
+      filePreview.classList.remove('visible');
+      btnAnalyse.disabled = true;
+      result.classList.remove('visible');
+      progressWrap.classList.remove('visible');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  </script>
+</body>
+
+</html>
